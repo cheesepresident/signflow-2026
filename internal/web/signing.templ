@@ -27,12 +27,39 @@ templ signatureCaveat() {
 	</p>
 }
 
+templ expiryRow(d DocumentView) {
+	<dt>Expires</dt>
+	<dd>
+		if d.ExpiresAt != "" {
+			{ d.ExpiresAt }
+		} else {
+			<span class="muted">No expiration set</span>
+		}
+	</dd>
+}
+
 templ SignForm(nav Nav, d DocumentView, integ IntegrityView, signerEmail, token, errMsg string) {
 	@Layout("Sign "+d.Filename, nav) {
 		<div class="card sign-card">
-			<h1>Sign this document</h1>
+			<div class="doc-head">
+				<h1>Sign this document</h1>
+				if d.Expired {
+					<span class="pill pill-expired">Expired</span>
+				} else if d.ExpiringSoon {
+					<span class="tag-warn">Expiring soon</span>
+				}
+			</div>
 			<p class="muted">Invited as <strong>{ signerEmail }</strong>. No account needed —
 				this link is your authorization to sign.</p>
+			if d.ExpiringSoon && !d.Expired {
+				<div class="flash flash-warn">
+					Heads up: this document expires soon
+					if d.ExpiresAt != "" {
+						(<strong>{ d.ExpiresAt }</strong>)
+					}
+					. Complete your signature before the deadline.
+				</div>
+			}
 			@integrityBanner(integ)
 			<dl class="meta">
 				<dt>Document</dt>
@@ -41,6 +68,7 @@ templ SignForm(nav Nav, d DocumentView, integ IntegrityView, signerEmail, token,
 				<dd>{ d.ContentType }</dd>
 				<dt>Size</dt>
 				<dd>{ d.SizeHuman }</dd>
+				@expiryRow(d)
 				<dt>SHA-256</dt>
 				<dd><code class="hash">{ d.FileHash }</code></dd>
 			</dl>
@@ -78,6 +106,7 @@ templ SignDone(nav Nav, d DocumentView, integ IntegrityView, signer SignerView) 
 				<dd>{ signer.SignedName } &lt;{ signer.Email }&gt;</dd>
 				<dt>Signed at</dt>
 				<dd>{ signer.SignedAt }</dd>
+				@expiryRow(d)
 				<dt>Document hash you signed</dt>
 				<dd><code class="hash">{ signer.SignedDocHash }</code></dd>
 			</dl>
@@ -86,12 +115,25 @@ templ SignDone(nav Nav, d DocumentView, integ IntegrityView, signer SignerView) 
 	}
 }
 
-templ SignExpired(nav Nav) {
+templ SignExpired(nav Nav, expiresAt string) {
 	@Layout("Link expired", nav) {
 		<div class="card sign-card">
-			<h1>This signing link has expired</h1>
-			<p class="muted">Signing links are valid for 30 days. Ask the document owner
-				to send you a fresh invitation.</p>
+			<div class="doc-head">
+				<h1>This signing link has expired</h1>
+				<span class="pill pill-expired">Expired</span>
+			</div>
+			<div class="flash flash-warn">
+				This document or signing invitation is no longer accepting signatures.
+			</div>
+			<dl class="meta">
+				<dt>Status</dt>
+				<dd><span class="pill pill-expired">Expired</span></dd>
+				if expiresAt != "" {
+					<dt>Expired at</dt>
+					<dd><span class="expiry-badge expiry-past">{ expiresAt }</span></dd>
+				}
+			</dl>
+			<p class="muted">Ask the document owner to send you a fresh invitation or extend the deadline.</p>
 		</div>
 	}
 }
@@ -99,7 +141,10 @@ templ SignExpired(nav Nav) {
 templ SignInvalid(nav Nav) {
 	@Layout("Invalid link", nav) {
 		<div class="card sign-card">
-			<h1>This signing link is invalid</h1>
+			<div class="doc-head">
+				<h1>This signing link is invalid</h1>
+				<span class="pill pill-revoked">Invalid</span>
+			</div>
 			<p class="muted">The link may be mistyped or the invitation may have been
 				withdrawn. Check the link in your email.</p>
 		</div>

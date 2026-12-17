@@ -1,6 +1,13 @@
 -- name: CreateDocument :one
-INSERT INTO documents (owner_id, filename, content_type, size, file_hash, storage_key)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO documents (
+    owner_id,
+    filename,
+    content_type,
+    size,
+    file_hash,
+    storage_key,
+    expires_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
     RETURNING *;
 
 -- name: ListDocumentsByOwner :many

@@ -12,18 +12,26 @@ import (
 )
 
 const createDocument = `-- name: CreateDocument :one
-INSERT INTO documents (owner_id, filename, content_type, size, file_hash, storage_key)
-VALUES ($1, $2, $3, $4, $5, $6)
-    RETURNING id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at
+INSERT INTO documents (
+    owner_id,
+    filename,
+    content_type,
+    size,
+    file_hash,
+    storage_key,
+    expires_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    RETURNING id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at, expires_at, last_reminded_at, reminder_count
 `
 
 type CreateDocumentParams struct {
-	OwnerID     pgtype.UUID `json:"owner_id"`
-	Filename    string      `json:"filename"`
-	ContentType string      `json:"content_type"`
-	Size        int64       `json:"size"`
-	FileHash    string      `json:"file_hash"`
-	StorageKey  string      `json:"storage_key"`
+	OwnerID     pgtype.UUID        `json:"owner_id"`
+	Filename    string             `json:"filename"`
+	ContentType string             `json:"content_type"`
+	Size        int64              `json:"size"`
+	FileHash    string             `json:"file_hash"`
+	StorageKey  string             `json:"storage_key"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
 }
 
 func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) (Document, error) {
@@ -34,6 +42,7 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		arg.Size,
 		arg.FileHash,
 		arg.StorageKey,
+		arg.ExpiresAt,
 	)
 	var i Document
 	err := row.Scan(
@@ -46,6 +55,9 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		&i.StorageKey,
 		&i.Status,
 		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastRemindedAt,
+		&i.ReminderCount,
 	)
 	return i, err
 }
@@ -71,7 +83,7 @@ func (q *Queries) DeleteDraftDocument(ctx context.Context, arg DeleteDraftDocume
 }
 
 const getDocument = `-- name: GetDocument :one
-SELECT id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at FROM documents WHERE id = $1
+SELECT id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at, expires_at, last_reminded_at, reminder_count FROM documents WHERE id = $1
 `
 
 // Unscoped read by id. ONLY for flows already authorized by a signer token —
@@ -89,12 +101,15 @@ func (q *Queries) GetDocument(ctx context.Context, id pgtype.UUID) (Document, er
 		&i.StorageKey,
 		&i.Status,
 		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastRemindedAt,
+		&i.ReminderCount,
 	)
 	return i, err
 }
 
 const getDocumentForOwner = `-- name: GetDocumentForOwner :one
-SELECT id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at FROM documents
+SELECT id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at, expires_at, last_reminded_at, reminder_count FROM documents
 WHERE id = $1 AND owner_id = $2
 `
 
@@ -118,12 +133,15 @@ func (q *Queries) GetDocumentForOwner(ctx context.Context, arg GetDocumentForOwn
 		&i.StorageKey,
 		&i.Status,
 		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastRemindedAt,
+		&i.ReminderCount,
 	)
 	return i, err
 }
 
 const listDocumentsByOwner = `-- name: ListDocumentsByOwner :many
-SELECT id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at FROM documents
+SELECT id, owner_id, filename, content_type, size, file_hash, storage_key, status, created_at, expires_at, last_reminded_at, reminder_count FROM documents
 WHERE owner_id = $1
 ORDER BY created_at DESC
 `
@@ -147,6 +165,9 @@ func (q *Queries) ListDocumentsByOwner(ctx context.Context, ownerID pgtype.UUID)
 			&i.StorageKey,
 			&i.Status,
 			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastRemindedAt,
+			&i.ReminderCount,
 		); err != nil {
 			return nil, err
 		}

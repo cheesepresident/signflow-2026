@@ -4,18 +4,26 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"time"
 )
 
 type Message struct {
 	To      string
 	Subject string
+	HTML    string
+	Text    string
+}
 
-	HTML string
-	Text string
+type ReminderMessage struct {
+	To        string
+	Filename  string
+	SignURL   string
+	ExpiresAt *time.Time
 }
 
 type Sender interface {
 	Send(ctx context.Context, msg Message) error
+	SendReminder(ctx context.Context, msg ReminderMessage) error
 }
 
 func New(kind, apiKey, from string, log *slog.Logger) Sender {

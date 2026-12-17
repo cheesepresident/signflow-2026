@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"time"
 )
@@ -56,4 +57,36 @@ func (s *ResendSender) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("resend: unexpected status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func (s *ResendSender) SendReminder(ctx context.Context, msg ReminderMessage) error {
+	subject := fmt.Sprintf("Reminder: please sign %s", msg.Filename)
+
+	expiryHTML := ""
+	expiryText := ""
+	if msg.ExpiresAt != nil {
+		formatted := msg.ExpiresAt.UTC().Format(time.RFC1123)
+		expiryHTML = fmt.Sprintf("<p>This signing link expires on <strong>%s</strong>.</p>", html.EscapeString(formatted))
+		expiryText = fmt.Sprintf("\nThis signing link expires on %s.", formatted)
+	}
+
+	htmlBody := fmt.Sprintf(
+		"<p>This is a reminder to review and sign <strong>%s</strong>.</p>%s<p><a href=\"%s\">Review &amp; Sign Document</a></p>",
+		html.EscapeString(msg.Filename),
+		expiryHTML,
+		html.EscapeString(msg.SignURL),
+	)
+	textBody := fmt.Sprintf(
+		"This is a reminder to review and sign %s.%s\nReview & Sign Document: %s",
+		msg.Filename,
+		expiryText,
+		msg.SignURL,
+	)
+
+	return s.Send(ctx, Message{
+		To:      msg.To,
+		Subject: subject,
+		HTML:    htmlBody,
+		Text:    textBody,
+	})
 }

@@ -69,9 +69,35 @@ templ DocumentDetail(nav Nav, d DocumentView, integ IntegrityView, roster Signer
 				<dd>{ d.SizeHuman }</dd>
 				<dt>Uploaded</dt>
 				<dd>{ d.CreatedAt }</dd>
+				@expiryRow(d)
 				<dt>SHA-256</dt>
 				<dd><code class="hash">{ d.FileHash }</code></dd>
 			</dl>
+			<p class="muted">
+				if d.ExpiresAt != "" {
+					Expiration deadline (UTC): { d.ExpiresAt }
+				} else {
+					Expiration deadline (UTC): None set
+				}
+			</p>
+			<form method="post" action={ templ.SafeURL("/documents/" + d.ID + "/expiration") } class="expiry-inline">
+				@authCSRF(nav.CSRFToken)
+				<div class="field">
+					<label for="doc_expires_at">Expiration deadline (UTC)</label>
+					<input id="doc_expires_at" name="expires_at" type="datetime-local"/>
+				</div>
+				<div class="expiry-actions">
+					<button class="btn btn-ghost btn-sm" type="submit">Save expiration</button>
+					if d.ExpiresAt != "" {
+						<button
+							class="btn btn-ghost btn-sm"
+							type="submit"
+							name="expires_at"
+							value=""
+						>Clear expiration</button>
+					}
+				</div>
+			</form>
 			<div class="cta-row">
 				<a class="btn btn-primary" href={ templ.SafeURL("/documents/" + d.ID + "/download") }>Download</a>
 				if d.IsDraft {
@@ -111,6 +137,7 @@ templ DocumentDetail(nav Nav, d DocumentView, integ IntegrityView, roster Signer
 							<th>Signed as</th>
 							<th>Signed at</th>
 							<th>Hash signed</th>
+							<th></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -140,6 +167,14 @@ templ DocumentDetail(nav Nav, d DocumentView, integ IntegrityView, roster Signer
 										}
 									} else {
 										<span class="muted">—</span>
+									}
+								</td>
+								<td class="row-actions">
+									if !s.IsSigned {
+										<form method="post" action={ templ.SafeURL("/documents/" + d.ID + "/signers/" + s.ID + "/resend") } class="inline-form">
+											@authCSRF(nav.CSRFToken)
+											<button class="btn btn-ghost btn-sm" type="submit">Resend</button>
+										</form>
 									}
 								</td>
 							</tr>

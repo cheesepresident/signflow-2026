@@ -207,7 +207,7 @@ func Login(nav Nav, email, errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" required autofocus></div><div class=\"field\"><label for=\"password\">Password</label> <input id=\"password\" name=\"password\" type=\"password\" required></div><button class=\"btn btn-primary\" type=\"submit\">Log in</button></form><p class=\"muted\"><a href=\"/forgot\">Forgot your password?</a><br>No account? <a href=\"/register\"><b>Register</b></a>.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" required autofocus></div><div class=\"field\"><label for=\"password\">Password</label> <input id=\"password\" name=\"password\" type=\"password\" required></div><button class=\"btn btn-primary\" type=\"submit\">Log in</button></form><p class=\"muted\"><a href=\"/forgot\"><b>Forgot your password?</b></a><br>No account? <a href=\"/register\"><b>Register</b></a>.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,11 +23,43 @@ import (
 	"signflow-2026/internal/handlers"
 	"signflow-2026/internal/session"
 	"signflow-2026/internal/storage"
+	"signflow-2026/internal/worker"
 	"signflow-2026/static"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
+
+type signerTokenRotator struct {
+	queries *db.Queries
+}
+
+func (r signerTokenRotator) RotateSignerToken(
+	ctx context.Context,
+	signerID pgtype.UUID,
+	expiresAt pgtype.Timestamptz,
+) (string, error) {
+	rawBytes := make([]byte, 32)
+	if _, err := rand.Read(rawBytes); err != nil {
+		return "", err
+	}
+	rawToken := base64.RawURLEncoding.EncodeToString(rawBytes)
+
+	sum := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(sum[:])
+
+	// Replace with your actual sqlc update query on signers (token_hash, expires_at, id).
+	if err := r.queries.RotateSignerTokenHash(ctx, db.RotateSignerTokenHashParams{
+		ID:        signerID,
+		TokenHash: tokenHash,
+		ExpiresAt: expiresAt,
+	}); err != nil {
+		return "", err
+	}
+
+	return rawToken, nil
+}
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -77,9 +112,24 @@ func run(log *slog.Logger) error {
 		Handler:           h.Router(staticFS, csrfKey[:]),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-
 	shutdownCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	rotator := signerTokenRotator{queries: queries} // implements worker.TokenRotator
+	reminderWorker := worker.NewReminderWorker(
+		queries,
+		mailer,
+		rotator,
+		worker.ReminderConfig{
+			Interval:      time.Hour,
+			MaxReminders:  3,
+			CooldownHours: 48,
+			BatchLimit:    50,
+			BaseURL:       cfg.BaseURL,
+		},
+		log,
+	)
+	go reminderWorker.Run(shutdownCtx)
 
 	go func() {
 		log.Info("listening", "addr", srv.Addr)

@@ -7,13 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"signflow-2026/internal/db"
 	"signflow-2026/internal/web"
-	"strings"
 )
 
 func (h *Handlers) Dashboard(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +46,12 @@ func (h *Handlers) UploadDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	expiresAt, err := parseOptionalExpiresAt(r.FormValue("expires_at"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	contentType := header.Header.Get("Content-Type")
 	if contentType == "" {
 		contentType = "application/octet-stream"
@@ -73,6 +80,7 @@ func (h *Handlers) UploadDocument(w http.ResponseWriter, r *http.Request) {
 		Size:        size,
 		FileHash:    hash,
 		StorageKey:  key,
+		ExpiresAt:   expiresAt,
 	})
 	if err != nil {
 		_ = h.Store.Delete(r.Context(), key)
@@ -95,6 +103,49 @@ func (h *Handlers) UploadDocument(w http.ResponseWriter, r *http.Request) {
 
 	h.respondWithDocList(w, r, user)
 }
+
+func (h *Handlers) UpdateDocumentExpiration(w http.ResponseWriter, r *http.Request) {
+	user := mustUser(r)
+	doc, ok := h.ownedDocument(w, r)
+	if !ok {
+		return
+	}
+
+	expiresAt, err := parseOptionalExpiresAt(r.FormValue("expires_at"))
+	if err != nil {
+		h.renderDocumentDetail(w, r, doc, err.Error())
+		return
+	}
+
+	updated, err := h.Queries.SetDocumentExpiration(r.Context(), db.SetDocumentExpirationParams{
+		ID:        doc.ID,
+		ExpiresAt: expiresAt,
+		OwnerID:   user.ID,
+	})
+	if err != nil {
+		h.serverError(w, r, "set document expiration", err)
+		return
+	}
+
+	if expiresAt.Valid {
+		h.auditBestEffort(r.Context(), doc.ID, evtSent,
+			fmt.Sprintf("Set document expiration to %s", expiresAt.Time.UTC().Format(time.RFC3339)),
+			actorUser(user))
+	} else {
+		h.auditBestEffort(r.Context(), doc.ID, evtSent,
+			"Cleared document expiration",
+			actorUser(user))
+	}
+
+	if r.Header.Get("HX-Request") != "" {
+		doc.ExpiresAt = updated.ExpiresAt
+		doc.Status = updated.Status
+		h.renderDocumentDetail(w, r, doc, "")
+		return
+	}
+	http.Redirect(w, r, "/documents/"+doc.ID.String(), http.StatusSeeOther)
+}
+
 func (h *Handlers) ViewDocument(w http.ResponseWriter, r *http.Request) {
 	doc, ok := h.ownedDocument(w, r)
 	if !ok {
@@ -102,6 +153,7 @@ func (h *Handlers) ViewDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	h.renderDocumentDetail(w, r, doc, "")
 }
+
 func (h *Handlers) renderDocumentDetail(w http.ResponseWriter, r *http.Request, doc db.Document, errMsg string) {
 	integ, err := h.checkIntegrity(r.Context(), doc)
 	if err != nil {
@@ -130,6 +182,7 @@ func (h *Handlers) renderDocumentDetail(w http.ResponseWriter, r *http.Request, 
 		viewAuditEvents(events), errMsg,
 	))
 }
+
 func (h *Handlers) DownloadDocument(w http.ResponseWriter, r *http.Request) {
 	doc, ok := h.ownedDocument(w, r)
 	if !ok {
@@ -158,6 +211,7 @@ func (h *Handlers) streamDocument(w http.ResponseWriter, r *http.Request, doc db
 		h.Log.Warn("stream download", "err", err, "id", doc.ID.String())
 	}
 }
+
 func (h *Handlers) DeleteDocument(w http.ResponseWriter, r *http.Request) {
 	user := mustUser(r)
 	id, ok := parseUUID(chiURLParam(r, "id"))
@@ -243,6 +297,40 @@ func (h *Handlers) respondWithDocList(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	render(w, r, http.StatusOK, web.DocumentList(viewDocuments(docs)))
+}
+
+func parseOptionalExpiresAt(raw string) (pgtype.Timestamptz, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return pgtype.Timestamptz{}, nil
+	}
+
+	layouts := []string{
+		time.RFC3339,
+		"2006-01-02T15:04",
+		"2006-01-02",
+	}
+
+	var parsed time.Time
+	var err error
+	for _, layout := range layouts {
+		if layout == "2006-01-02T15:04" {
+			parsed, err = time.ParseInLocation(layout, raw, time.UTC)
+		} else {
+			parsed, err = time.Parse(layout, raw)
+		}
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return pgtype.Timestamptz{}, fmt.Errorf("invalid expires_at format")
+	}
+
+	return pgtype.Timestamptz{
+		Time:  parsed.UTC(),
+		Valid: true,
+	}, nil
 }
 
 func mustUser(r *http.Request) db.User {

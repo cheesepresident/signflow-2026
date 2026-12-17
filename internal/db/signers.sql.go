@@ -82,6 +82,39 @@ func (q *Queries) GetSignerByToken(ctx context.Context, tokenHash string) (Signe
 	return i, err
 }
 
+const getSignerForOwner = `-- name: GetSignerForOwner :one
+SELECT s.id, s.document_id, s.email, s.token_hash, s.status, s.signed_name, s.signed_at, s.signed_doc_hash, s.expires_at, s.created_at
+FROM signers s
+         JOIN documents d ON d.id = s.document_id
+WHERE s.id = $1
+  AND d.id = $2
+  AND d.owner_id = $3
+`
+
+type GetSignerForOwnerParams struct {
+	ID      pgtype.UUID `json:"id"`
+	ID_2    pgtype.UUID `json:"id_2"`
+	OwnerID pgtype.UUID `json:"owner_id"`
+}
+
+func (q *Queries) GetSignerForOwner(ctx context.Context, arg GetSignerForOwnerParams) (Signer, error) {
+	row := q.db.QueryRow(ctx, getSignerForOwner, arg.ID, arg.ID_2, arg.OwnerID)
+	var i Signer
+	err := row.Scan(
+		&i.ID,
+		&i.DocumentID,
+		&i.Email,
+		&i.TokenHash,
+		&i.Status,
+		&i.SignedName,
+		&i.SignedAt,
+		&i.SignedDocHash,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listSignersByDocument = `-- name: ListSignersByDocument :many
 SELECT id, document_id, email, token_hash, status, signed_name, signed_at, signed_doc_hash, expires_at, created_at FROM signers WHERE document_id = $1 ORDER BY created_at
 `
@@ -117,6 +150,24 @@ func (q *Queries) ListSignersByDocument(ctx context.Context, documentID pgtype.U
 	return items, nil
 }
 
+const rotateSignerTokenHash = `-- name: RotateSignerTokenHash :exec
+UPDATE signers
+SET token_hash = $2,
+    expires_at = $3
+WHERE id = $1
+`
+
+type RotateSignerTokenHashParams struct {
+	ID        pgtype.UUID        `json:"id"`
+	TokenHash string             `json:"token_hash"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) RotateSignerTokenHash(ctx context.Context, arg RotateSignerTokenHashParams) error {
+	_, err := q.db.Exec(ctx, rotateSignerTokenHash, arg.ID, arg.TokenHash, arg.ExpiresAt)
+	return err
+}
+
 const signSigner = `-- name: SignSigner :execrows
 UPDATE signers
 SET status = 'signed', signed_name = $2, signed_at = now(), signed_doc_hash = $3
@@ -137,4 +188,21 @@ func (q *Queries) SignSigner(ctx context.Context, arg SignSignerParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updatePendingSignersExpirationByDocument = `-- name: UpdatePendingSignersExpirationByDocument :exec
+UPDATE signers
+SET expires_at = $2
+WHERE document_id = $1
+  AND status = 'pending'
+`
+
+type UpdatePendingSignersExpirationByDocumentParams struct {
+	DocumentID pgtype.UUID        `json:"document_id"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) UpdatePendingSignersExpirationByDocument(ctx context.Context, arg UpdatePendingSignersExpirationByDocumentParams) error {
+	_, err := q.db.Exec(ctx, updatePendingSignersExpirationByDocument, arg.DocumentID, arg.ExpiresAt)
+	return err
 }

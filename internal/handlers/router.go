@@ -63,8 +63,9 @@ func (h *Handlers) Router(staticFS fs.FS, csrfKey []byte) http.Handler {
 		pr.Get("/documents/{id}", h.ViewDocument)
 		pr.Get("/documents/{id}/download", h.DownloadDocument)
 		pr.Post("/documents/{id}/delete", h.DeleteDocument)
+		pr.Post("/documents/{id}/expiration", h.UpdateDocumentExpiration)
 		pr.Post("/documents/{id}/invite", h.InviteSigners)
-
+		pr.Post("/documents/{id}/signers/{signerID}/resend", h.ResendInvite)
 	})
 
 	return r

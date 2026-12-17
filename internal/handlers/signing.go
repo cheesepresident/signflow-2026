@@ -50,6 +50,12 @@ func (h *Handlers) InviteSigners(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := time.Now()
+	signerExpiresAt := pgtype.Timestamptz{Time: now.Add(signerLinkTTL), Valid: true}
+	if doc.ExpiresAt.Valid {
+		signerExpiresAt = doc.ExpiresAt
+	}
+
 	type invite struct{ email, link string }
 	var invites []invite
 
@@ -71,7 +77,7 @@ func (h *Handlers) InviteSigners(w http.ResponseWriter, r *http.Request) {
 			DocumentID: doc.ID,
 			Email:      addr,
 			TokenHash:  hash,
-			ExpiresAt:  pgtype.Timestamptz{Time: time.Now().Add(signerLinkTTL), Valid: true},
+			ExpiresAt:  signerExpiresAt,
 		}); err != nil {
 			h.serverError(w, r, "create signer", err)
 			return
@@ -97,13 +103,13 @@ func (h *Handlers) InviteSigners(w http.ResponseWriter, r *http.Request) {
 	for _, inv := range invites {
 		text := fmt.Sprintf(
 			"You've been invited to sign \"%s\" on SignFlow.\n\n"+
-				"Open your signing link (valid 30 days):\n%s\n",
+				"Open your signing link:\n%s\n",
 			doc.Filename, inv.link)
 		if err := h.Mailer.Send(r.Context(), email.Message{
 			To:      inv.email,
 			Subject: fmt.Sprintf("Please sign \"%s\"", doc.Filename),
 			Text:    text,
-			HTML:    fmt.Sprintf(`<p>You've been invited to sign <strong>%s</strong>.</p><p><a href="%s">Open your signing link</a> (valid 30 days).</p>`, doc.Filename, inv.link),
+			HTML:    fmt.Sprintf(`<p>You've been invited to sign <strong>%s</strong>.</p><p><a href="%s">Open your signing link</a>.</p>`, doc.Filename, inv.link),
 		}); err != nil {
 			h.Log.Error("send signer invite", "err", err, "to", inv.email)
 		}
@@ -112,12 +118,13 @@ func (h *Handlers) InviteSigners(w http.ResponseWriter, r *http.Request) {
 
 	http.Redirect(w, r, "/documents/"+doc.ID.String(), http.StatusSeeOther)
 }
+
 func (h *Handlers) SignPage(w http.ResponseWriter, r *http.Request) {
 	signer, doc, ok := h.resolveSigner(w, r)
 	if !ok {
 		return
 	}
-	if signer.Status == "pending" && !signerExpired(signer) {
+	if signer.Status == "pending" && !isExpiredForSigning(doc, signer, time.Now()) {
 		h.auditBestEffort(r.Context(), doc.ID, evtViewed,
 			fmt.Sprintf("%s opened the signing link", signer.Email), actorSigner(signer))
 	}
@@ -126,8 +133,15 @@ func (h *Handlers) SignPage(w http.ResponseWriter, r *http.Request) {
 
 // SignDownload streams the document to a signer via their token (no account).
 func (h *Handlers) SignDownload(w http.ResponseWriter, r *http.Request) {
-	_, doc, ok := h.resolveSigner(w, r)
+	signer, doc, ok := h.resolveSigner(w, r)
 	if !ok {
+		return
+	}
+	if signer.Status == "pending" && isExpiredForSigning(doc, signer, time.Now()) {
+		h.auditBestEffort(r.Context(), doc.ID, evtBadToken,
+			fmt.Sprintf("Rejected download attempt via an expired link (%s)", signer.Email),
+			actorSigner(signer))
+		render(w, r, http.StatusGone, web.SignExpired(h.nav(r), expiredAtLabel(doc, signer)))
 		return
 	}
 	h.streamDocument(w, r, doc)
@@ -148,11 +162,11 @@ func (h *Handlers) Sign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if signerExpired(signer) {
+	if isExpiredForSigning(doc, signer, time.Now()) {
 		h.auditBestEffort(r.Context(), doc.ID, evtBadToken,
 			fmt.Sprintf("Rejected sign attempt via an expired link (%s)", signer.Email),
 			actorSigner(signer))
-		render(w, r, http.StatusOK, web.SignExpired(h.nav(r)))
+		render(w, r, http.StatusGone, web.SignExpired(h.nav(r), expiredAtLabel(doc, signer)))
 		return
 	}
 
@@ -265,8 +279,8 @@ func (h *Handlers) renderSignState(w http.ResponseWriter, r *http.Request, signe
 		render(w, r, http.StatusOK, web.SignDone(nav, docView, integView, viewSigner(signer)))
 		return
 	}
-	if signerExpired(signer) {
-		render(w, r, http.StatusOK, web.SignExpired(nav))
+	if isExpiredForSigning(doc, signer, time.Now()) {
+		render(w, r, http.StatusGone, web.SignExpired(nav, expiredAtLabel(doc, signer)))
 		return
 	}
 	token := chiURLParam(r, "token")
@@ -296,20 +310,38 @@ func (h *Handlers) checkIntegrity(ctx context.Context, doc db.Document) (integri
 	return integrity{Matches: cur == doc.FileHash, CurrentHash: cur}, nil
 }
 
-func signerExpired(s db.Signer) bool {
-	return s.ExpiresAt.Valid && s.ExpiresAt.Time.Before(time.Now())
+func isExpiredForSigning(doc db.Document, signer db.Signer, now time.Time) bool {
+	if doc.Status == "expired" {
+		return true
+	}
+	if doc.ExpiresAt.Valid && !now.Before(doc.ExpiresAt.Time) {
+		return true
+	}
+	if signer.ExpiresAt.Valid && !now.Before(signer.ExpiresAt.Time) {
+		return true
+	}
+	return false
+}
+
+func expiredAtLabel(doc db.Document, signer db.Signer) string {
+	switch {
+	case doc.ExpiresAt.Valid && signer.ExpiresAt.Valid:
+		if doc.ExpiresAt.Time.Before(signer.ExpiresAt.Time) {
+			return doc.ExpiresAt.Time.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		return signer.ExpiresAt.Time.UTC().Format("2006-01-02 15:04 UTC")
+	case doc.ExpiresAt.Valid:
+		return doc.ExpiresAt.Time.UTC().Format("2006-01-02 15:04 UTC")
+	case signer.ExpiresAt.Valid:
+		return signer.ExpiresAt.Time.UTC().Format("2006-01-02 15:04 UTC")
+	default:
+		return ""
+	}
 }
 
 func parseEmails(raw string) []string {
 	fields := strings.FieldsFunc(raw, func(r rune) bool {
-		return r ==
-			'\n' || r ==
-			'\r' || r ==
-			',' || r ==
-			';' || r ==
-			' ' || r ==
-			'\t'
-
+		return r == '\n' || r == '\r' || r == ',' || r == ';' || r == ' ' || r == '\t'
 	})
 	seen := map[string]bool{}
 	var out []string
@@ -322,4 +354,90 @@ func parseEmails(raw string) []string {
 		out = append(out, addr)
 	}
 	return out
+}
+func (h *Handlers) ResendInvite(w http.ResponseWriter, r *http.Request) {
+	user := mustUser(r)
+	docID, ok := parseUUID(chiURLParam(r, "id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	signerID, ok := parseUUID(chiURLParam(r, "signerID"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	doc, err := h.Queries.GetDocumentForOwner(r.Context(), db.GetDocumentForOwnerParams{
+		ID:      docID,
+		OwnerID: user.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		h.serverError(w, r, "get document", err)
+		return
+	}
+
+	signer, err := h.Queries.GetSignerForOwner(r.Context(), db.GetSignerForOwnerParams{
+		ID:      signerID,
+		ID_2:    doc.ID,
+		OwnerID: user.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		h.serverError(w, r, "get signer", err)
+		return
+	}
+
+	if signer.Status != "pending" {
+		h.renderDocumentDetail(w, r, doc, "Only pending signers can have their invite resent.")
+		return
+	}
+
+	// Because token_hash is stored hashed in DB, either rotate the token here
+	// (if your schema allows updating token_hash) or send a reminder pointing to /sign/.
+	raw, hash, err := auth.GenerateToken()
+	if err != nil {
+		h.serverError(w, r, "generate token", err)
+		return
+	}
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(signerLinkTTL), Valid: true}
+	if doc.ExpiresAt.Valid {
+		expiresAt = doc.ExpiresAt
+	}
+	if err := h.Queries.RotateSignerTokenHash(r.Context(), db.RotateSignerTokenHashParams{
+		ID:        signer.ID,
+		TokenHash: hash,
+		ExpiresAt: expiresAt,
+	}); err != nil {
+		h.serverError(w, r, "rotate signer token", err)
+		return
+	}
+
+	link := h.Cfg.BaseURL + "/sign/" + raw
+	text := fmt.Sprintf(
+		"Reminder: you've been invited to sign \"%s\" on SignFlow.\n\nOpen your signing link:\n%s\n",
+		doc.Filename, link,
+	)
+	if err := h.Mailer.Send(r.Context(), email.Message{
+		To:      signer.Email,
+		Subject: fmt.Sprintf("Reminder: please sign \"%s\"", doc.Filename),
+		Text:    text,
+		HTML:    fmt.Sprintf(`<p>Reminder: you've been invited to sign <strong>%s</strong>.</p><p><a href="%s">Open your signing link</a>.</p>`, doc.Filename, link),
+	}); err != nil {
+		h.serverError(w, r, "send reminder email", err)
+		return
+	}
+
+	h.auditBestEffort(r.Context(), doc.ID, evtSent,
+		fmt.Sprintf("Resent signing invitation to %s", signer.Email),
+		actorUser(user))
+
+	http.Redirect(w, r, "/documents/"+doc.ID.String(), http.StatusSeeOther)
 }

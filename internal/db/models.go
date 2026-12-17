@@ -22,15 +22,18 @@ type AuditEvent struct {
 }
 
 type Document struct {
-	ID          pgtype.UUID        `json:"id"`
-	OwnerID     pgtype.UUID        `json:"owner_id"`
-	Filename    string             `json:"filename"`
-	ContentType string             `json:"content_type"`
-	Size        int64              `json:"size"`
-	FileHash    string             `json:"file_hash"`
-	StorageKey  string             `json:"storage_key"`
-	Status      string             `json:"status"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID             pgtype.UUID        `json:"id"`
+	OwnerID        pgtype.UUID        `json:"owner_id"`
+	Filename       string             `json:"filename"`
+	ContentType    string             `json:"content_type"`
+	Size           int64              `json:"size"`
+	FileHash       string             `json:"file_hash"`
+	StorageKey     string             `json:"storage_key"`
+	Status         string             `json:"status"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	LastRemindedAt pgtype.Timestamptz `json:"last_reminded_at"`
+	ReminderCount  int32              `json:"reminder_count"`
 }
 
 type PasswordResetToken struct {

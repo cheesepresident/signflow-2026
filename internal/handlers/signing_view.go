@@ -15,6 +15,7 @@ func viewIntegrity(integ integrity, doc db.Document) web.IntegrityView {
 
 func viewSigner(s db.Signer) web.SignerView {
 	v := web.SignerView{
+		ID:       s.ID.String(),
 		Email:    s.Email,
 		Status:   s.Status,
 		IsSigned: s.Status == "signed",

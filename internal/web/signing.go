@@ -7,14 +7,13 @@ type IntegrityView struct {
 }
 
 type SignerView struct {
-	Email         string
-	Status        string
-	IsSigned      bool
-	SignedName    string
-	SignedAt      string
-	SignedDocHash string
-	// HashMatchesNow is true when this signature's hash still equals the file's
-	// current stored hash (i.e. the file wasn't changed after they signed).
+	ID             string
+	Email          string
+	Status         string
+	IsSigned       bool
+	SignedName     string
+	SignedAt       string
+	SignedDocHash  string
 	HashMatchesNow bool
 }
 

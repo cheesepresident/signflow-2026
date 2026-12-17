@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 type ConsoleSender struct {
@@ -36,4 +37,17 @@ func (s *ConsoleSender) Send(_ context.Context, msg Message) error {
 	}
 	fmt.Fprintf(s.w, "└%s\n\n", bar)
 	return nil
+}
+
+func (s *ConsoleSender) SendReminder(ctx context.Context, msg ReminderMessage) error {
+	expiresText := "none"
+	if msg.ExpiresAt != nil {
+		expiresText = msg.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+
+	return s.Send(ctx, Message{
+		To:      msg.To,
+		Subject: fmt.Sprintf("Reminder: please sign %s", msg.Filename),
+		Text:    fmt.Sprintf("Document: %s\nSign URL: %s\nExpires: %s", msg.Filename, msg.SignURL, expiresText),
+	})
 }

@@ -20,3 +20,23 @@ WHERE id = $1 AND status = 'pending';
 
 -- name: CountPendingSigners :one
 SELECT count(*) FROM signers WHERE document_id = $1 AND status = 'pending';
+
+-- name: RotateSignerTokenHash :exec
+UPDATE signers
+SET token_hash = $2,
+    expires_at = $3
+WHERE id = $1;
+
+-- name: UpdatePendingSignersExpirationByDocument :exec
+UPDATE signers
+SET expires_at = $2
+WHERE document_id = $1
+  AND status = 'pending';
+
+-- name: GetSignerForOwner :one
+SELECT s.*
+FROM signers s
+         JOIN documents d ON d.id = s.document_id
+WHERE s.id = $1
+  AND d.id = $2
+  AND d.owner_id = $3;
