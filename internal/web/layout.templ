@@ -20,18 +20,18 @@ templ Layout(title string, nav Nav) {
 		</head>
 		<body>
 			<header class="topbar">
-				<a href="/" class="brand">✍️ SignFlow</a>
+				<a href="/" class="brand">SignFlow</a>
+				<span class="who">{ nav.Email }</span>
 				<nav class="topnav">
 					if nav.LoggedIn {
 						<a href="/dashboard">Dashboard</a>
-						<span class="who">{ nav.Email }</span>
 						<form method="post" action="/logout" class="inline-form">
 						    <input type="hidden" name="gorilla.csrf.Token" value={ nav.CSRFToken }/>
-							<button type="submit" class="btn btn-ghost btn-sm">Log out</button>
+							<button type="submit" class="btn btn-sm">Log out</button>
 						</form>
 					} else {
 						<a href="/login">Log in</a>
-						<a href="/register" class="btn btn-primary btn-sm">Register</a>
+						<a href="/register">Register</a>
 					}
 				</nav>
 			</header>

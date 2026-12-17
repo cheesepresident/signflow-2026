@@ -862,7 +862,6 @@ func AuditLog(events []AuditView) templ.Component {
 	})
 }
 
-// shortHash abbreviates a hex hash for compact display.
 func shortHash(h string) string {
 	if len(h) <= 16 {
 		return h

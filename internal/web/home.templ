@@ -16,13 +16,6 @@ templ Home(nav Nav, userCount int64) {
 			</div>
 		</section>
 		<section class="status-card">
-			<h2>Skeleton status</h2>
-			<ul class="checklist">
-				<li>✅ Chi router + middleware</li>
-				<li>✅ Templ rendering this page</li>
-				<li>✅ Postgres connected via pgx</li>
-				<li>✅ goose migrations applied</li>
-			</ul>
 			<p class="muted">
 				Registered users in the database: <strong>{ strconv.FormatInt(userCount, 10) }</strong>
 			</p>

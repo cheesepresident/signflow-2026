@@ -120,7 +120,7 @@ func Register(nav Nav, email, errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" required autofocus></div><div class=\"field\"><label for=\"password\">Password</label> <input id=\"password\" name=\"password\" type=\"password\" minlength=\"8\" maxlength=\"64\" required></div><div class=\"field\"><label for=\"confirm\">Confirm password</label> <input id=\"confirm\" name=\"confirm\" type=\"password\" minlength=\"8\" maxlength=\"64\" required></div><button class=\"btn btn-primary\" type=\"submit\">Create account</button></form><p class=\"muted\">Already have an account? <a href=\"/login\">Log in</a>.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" required autofocus></div><div class=\"field\"><label for=\"password\">Password</label> <input id=\"password\" name=\"password\" type=\"password\" minlength=\"8\" maxlength=\"64\" required></div><div class=\"field\"><label for=\"confirm\">Confirm password</label> <input id=\"confirm\" name=\"confirm\" type=\"password\" minlength=\"8\" maxlength=\"64\" required></div><button class=\"btn btn-primary\" type=\"submit\">Create account</button></form><p class=\"muted\">Already have an account? <a href=\"/login\"><b>Log in</b></a>.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -207,7 +207,7 @@ func Login(nav Nav, email, errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" required autofocus></div><div class=\"field\"><label for=\"password\">Password</label> <input id=\"password\" name=\"password\" type=\"password\" required></div><button class=\"btn btn-primary\" type=\"submit\">Log in</button></form><p class=\"muted\"><a href=\"/forgot\">Forgot your password?</a> · No account? <a href=\"/register\">Register</a>.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" required autofocus></div><div class=\"field\"><label for=\"password\">Password</label> <input id=\"password\" name=\"password\" type=\"password\" required></div><button class=\"btn btn-primary\" type=\"submit\">Log in</button></form><p class=\"muted\"><a href=\"/forgot\">Forgot your password?</a><br>No account? <a href=\"/register\"><b>Register</b></a>.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
